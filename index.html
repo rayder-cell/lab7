@@ -1,15 +1,161 @@
 <!DOCTYPE html>
-<html lang="en">
+<html lang="es">
 <head>
-    <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Personal Budget</title>
-
-    <script src="functional-utils.js" defer></script>
-    <script src="app.js" defer></script>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Gestor de Presupuesto Personal</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link href="https://fonts.googleapis.com/css2?family=DM+Mono:wght@400;500&family=Syne:wght@400;600;800&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="den.css" />
+  
 </head>
 <body>
-    <h1>hola</h1>
+
+
+
+<main>
+  <div class="summary">
+    <div class="stat">
+      <span class="stat__label">Ingresos</span>
+      <span class="stat__value income" id="total-ingresos">$0</span>
+    </div>
+    <div class="stat">
+      <span class="stat__label">Gastos</span>
+      <span class="stat__value expense" id="total-gastos">$0</span>
+    </div>
+    <div class="stat">
+      <span class="stat__label">Balance</span>
+      <span class="stat__value balance" id="balance">$0</span>
+    </div>
+  </div>
+
+  <div class="alert-bar" id="alert-bar"></div>
+
+  <div class="form-card">
+    <h2>Agregar movimiento</h2>
+    <div class="form-row">
+      <input type="text"   id="inp-nombre" placeholder="Nombre" />
+      <select id="inp-tipo">
+        <option value="ingreso">Ingreso</option>
+        <option value="gasto">Gasto</option>
+      </select>
+      <input type="number" id="inp-valor" placeholder="Valor" min="0.01" step="0.01" />
+      <button class="btn-add" id="btn-agregar">+ Agregar</button>
+    </div>
+    <p class="error-msg" id="error-msg"></p>
+  </div>
+
+  <div class="list-card">
+    <div class="list-header">
+      <h2>Movimientos</h2>
+      <div class="filter-btns">
+        <button class="filter-btn active" data-filter="todos">Todos</button>
+        <button class="filter-btn" data-filter="ingreso">Ingresos</button>
+        <button class="filter-btn" data-filter="gasto">Gastos</button>
+      </div>
+    </div>
+    <ul id="movements-list">
+      <li class="empty-state">Sin movimientos aún</li>
+    </ul>
+  </div>
+</main>
+
+<!-- Lab 06: funciones puras -->
+<script src="functional-utils.js"></script>
+<!-- Lab 06: pruebas en consola (usa las funciones de functional-utils.js) -->
+<script src="app.js"></script>
+<!-- Lab 07: constructores OOP -->
+<script src="oop-objects.js"></script>
+<!-- Lab 07: lógica de UI -->
+<script>
+  const inpNombre  = document.getElementById('inp-nombre');
+  const inpTipo    = document.getElementById('inp-tipo');
+  const inpValor   = document.getElementById('inp-valor');
+  const btnAgregar = document.getElementById('btn-agregar');
+  const errorMsg   = document.getElementById('error-msg');
+  const list       = document.getElementById('movements-list');
+  const alertBar   = document.getElementById('alert-bar');
+
+  let filtroActual = 'todos';
+
+  function fmt(n) {
+    return '$' + n.toLocaleString('es-PE', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+  }
+
+  function renderSummary() {
+    const r = miPresupuesto.obtenerResumen();
+    document.getElementById('total-ingresos').textContent = fmt(r.totalIngresos);
+    document.getElementById('total-gastos').textContent   = fmt(r.totalGastos);
+    document.getElementById('balance').textContent        = fmt(r.balance);
+
+    const lim = miPresupuesto.verificarLimites();
+    alertBar.textContent = lim.mensaje;
+    alertBar.className   = 'alert-bar ' + (miPresupuesto.movimientos.length
+      ? (lim.alerta ? 'warn' : 'ok')
+      : '');
+  }
+
+  function renderList() {
+    const movs = filtroActual === 'todos'
+      ? miPresupuesto.movimientos
+      : miPresupuesto.obtenerMovimientosPorTipo(filtroActual);
+
+    if (movs.length === 0) {
+      list.innerHTML = `<li class="empty-state">Sin movimientos${filtroActual !== 'todos' ? ' de este tipo' : ''}</li>`;
+      return;
+    }
+
+    list.innerHTML = movs.map(m => {
+      const realIdx = miPresupuesto.movimientos.indexOf(m);
+      const monto   = m.formatear().split(': ')[1];
+      return `<li class="mov-item">
+        <span class="mov-dot ${m.tipo}"></span>
+        <span class="mov-name">${m.nombre}</span>
+        <span class="mov-date">${m.fecha}</span>
+        <span class="mov-amount ${m.tipo}">${monto}</span>
+        <button class="btn-del" data-idx="${realIdx}" title="Eliminar">×</button>
+      </li>`;
+    }).join('');
+  }
+
+  function render() { renderSummary(); renderList(); }
+
+  btnAgregar.addEventListener('click', () => {
+    errorMsg.textContent = '';
+    const nombre = inpNombre.value.trim();
+    const tipo   = inpTipo.value;
+    const valor  = parseFloat(inpValor.value);
+    try {
+      miPresupuesto.agregarMovimiento(new Movimiento(nombre, tipo, valor));
+      inpNombre.value = '';
+      inpValor.value  = '';
+      inpNombre.focus();
+      render();
+    } catch(e) {
+      errorMsg.textContent = e.message;
+    }
+  });
+
+  inpValor.addEventListener('keydown', e => { if (e.key === 'Enter') btnAgregar.click(); });
+
+  list.addEventListener('click', e => {
+    const btn = e.target.closest('.btn-del');
+    if (!btn) return;
+    miPresupuesto.eliminarMovimiento(parseInt(btn.dataset.idx));
+    render();
+  });
+
+  document.querySelectorAll('.filter-btn').forEach(btn => {
+    btn.addEventListener('click', () => {
+      document.querySelectorAll('.filter-btn').forEach(b => b.classList.remove('active'));
+      btn.classList.add('active');
+      filtroActual = btn.dataset.filter;
+      renderList();
+    });
+  });
+
+  render();
+</script>
 </body>
 </html>
 
